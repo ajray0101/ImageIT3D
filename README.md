@@ -21,10 +21,26 @@ Open http://localhost:3000. The app works with no keys at all. Keys turn on the 
 
 | Key in `.env` | Turns on | Without it |
 | --- | --- | --- |
-| `MESHY_API_KEY` | "Generate with Meshy" in Design | Panel hidden; file import still works |
-| `ANTHROPIC_API_KEY` | Claude writes the design chat and listing copy | Built-in designer and listing templates |
+| `OPENAI_API_KEY` | The AI design chat, listing copy, and front/back/side previews before building | Claude (if set) or the built-in designer; no previews |
+| `MESHY_API_KEY` | Building 3D models from approved previews (or from a description when there's no OpenAI key) | Built-in shapes and file import only |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | User accounts; each person's projects saved in the Supabase database | No accounts; projects save to a local file |
+| `ANTHROPIC_API_KEY` | Optional Claude chat when there's no OpenAI key | |
+
+How creating a custom product works: the chat AI checks the idea, draws four views (front, left, back, right) on one sheet so they match, and lets the seller ask for changes. Sellers can also attach a PNG, JPEG or WebP reference image (up to 4 MB) to the chat; it is sent to the configured chat AI and held only in the current browser session. Meshy's Multi-Image to 3D only runs when the seller approves, so credits are never spent on a design nobody wanted.
 
 Each teammate uses their own `.env`. It's in `.gitignore`; never commit it. If a key is ever pushed, revoke it right away and make a new one.
+
+## Accounts and the database (Supabase)
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. In **SQL Editor**, paste all of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. It creates the `projects` table with Row Level Security.
+3. In **Authentication → URL Configuration**, set **Site URL** to `http://localhost:3000` (or your deployed address), so confirmation emails link back to the app.
+4. In **Project Settings → API Keys**, copy the Project URL, the publishable key and a secret key into `.env`.
+5. Restart with `npm start`. The startup message should say `Accounts: on (Supabase)`.
+
+Supabase asks new users to confirm their email by default. For quick class demos you can turn that off under **Authentication → Sign In / Providers → Email**, but leave it on for anything real.
+
+To try the sign-in screens without Supabase, run `npm run dev:accounts` (accounts are fake and kept in memory).
 
 ## Scripts
 
@@ -33,7 +49,8 @@ Each teammate uses their own `.env`. It's in `.gitignore`; never commit it. If a
 | `npm start` | Runs the server at http://localhost:3000 |
 | `npm run dev` | Same, but restarts when server files change |
 | `npm test` | Geometry, printability, pricing and API tests (also runs on every pull request) |
-| `npm run mock:meshy` | Fake Meshy server for testing generation and colors without spending credits (see `tests/mocks/meshy-mock.js` for how to point the app at it) |
+| `npm run dev:accounts` | The app with fake in-memory accounts, to try sign-up and sign-in without Supabase |
+| `npm run mocks` | Fake OpenAI and Meshy servers for testing the whole chat, previews and build flow without spending credits (see `tests/mocks/start.js`) |
 | `npm run stress` | API load and rate-limit test plus geometry performance benchmark (slower; run before demos) |
 | `python tests/e2e/smoke_test.py` | End-to-end browser test with screenshots. Needs `npm start` running and `pip install playwright` then `python -m playwright install chromium` once |
 
@@ -57,10 +74,12 @@ server/                 Node + Express
   index.js              Entry point (npm start)
   app.js                Builds the Express app and mounts routes
   config.js             Reads .env
-  routes/               /api/meshy, /api/assistant, /api/projects
-  services/             Meshy and Claude API clients
+  routes/               /api/assistant, /api/previews, /api/meshy, /api/projects
+  services/             OpenAI, Meshy and Claude API clients (llm.js picks the chat AI)
   prompts/              Assistant prompts
-  db/projectStore.js    Project storage (JSON file today; swap for a real database)
+  auth/                 Supabase Auth provider and cookie sessions
+  db/                   Project storage: supabaseStore.js (accounts on) or projectStore.js (local file)
+supabase/schema.sql     Database table and security rules, run once in Supabase
 tests/                  node:test suites, stress/ (load + performance), e2e/ (browser)
 docs/ARCHITECTURE.md    How the pieces fit and how to extend them
 ```

@@ -8,11 +8,15 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "test": "node --test",
-    "mock:meshy": "node tests/mocks/meshy-mock.js",
+    "mocks": "node tests/mocks/start.js",
+    "dev:accounts": "node tests/mocks/accounts-server.js",
     "stress": "node tests/stress/api-load.js && node tests/stress/geometry-bench.js"
   },
-  "engines": { "node": ">=18.18" },
+  "engines": {
+    "node": ">=18.18"
+  },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "dotenv": "16.4.5",
     "express": "4.22.3"
   },

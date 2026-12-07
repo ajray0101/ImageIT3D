@@ -28,6 +28,7 @@ import * as price from "./ui/price.js";
 import * as listing from "./ui/listing.js";
 import * as exportPanel from "./ui/export.js";
 import * as color from "./ui/color.js";
+import * as accountUi from "./ui/account.js";
 
 const PANELS = [stage, designChat, designShape, color, check, price, listing, exportPanel];
 
@@ -125,6 +126,7 @@ async function boot() {
   price.init(ctx);
   listing.init(ctx);
   exportPanel.init(ctx);
+  await accountUi.init(ctx); // after the library is set up, so it hears who is signed in
 
   $("#aboutBtn").onclick = () => $("#about").showModal();
   $("#aboutClose").onclick = () => $("#about").close();

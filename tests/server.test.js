@@ -7,6 +7,7 @@ import path from "node:path";
 
 process.env.MESHY_API_KEY = "";      // tests never call paid APIs
 process.env.ANTHROPIC_API_KEY = "";
+process.env.OPENAI_API_KEY = "";
 const { createApp } = await import("../server/app.js");
 const { createProjectStore } = await import("../server/db/projectStore.js");
 
@@ -23,7 +24,7 @@ const req = (p, opts = {}) => fetch(base + p, { ...opts, headers: { "Content-Typ
 
 test("health reports optional features", async () => {
   const j = await (await req("/api/health")).json();
-  assert.deepEqual(j, { meshy: false, assistant: false, projects: true });
+  assert.deepEqual(j, { meshy: false, assistant: false, chatProvider: null, previews: false, projects: true, accounts: false });
 });
 
 test("serves the web app", async () => {

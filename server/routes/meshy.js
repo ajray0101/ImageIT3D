@@ -3,7 +3,7 @@ import { Router } from "express";
 import { config } from "../config.js";
 import { asyncRoute, userError } from "../middleware/asyncRoute.js";
 import { rateLimit } from "../middleware/rateLimit.js";
-import { createPreview, createRefine, getTask, downloadModel, MAX_PROMPT } from "../services/meshyClient.js";
+import { createPreview, createRefine, createFromImages, getTask, downloadModel, MAX_PROMPT } from "../services/meshyClient.js";
 import { checkPrompt } from "../../public/js/config/content-rules.js";
 
 const router = Router();
@@ -41,10 +41,23 @@ router.post("/refine",
     res.json({ taskId: await createRefine(previewTaskId, texturePrompt) });
   }));
 
+// Build a model from the four approved previews. Body: { images: [front, left, back, right] } as data URLs.
+const IMAGE_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+router.post("/multi",
+  meshyLimit,
+  asyncRoute(async (req, res) => {
+    const images = req.body?.images;
+    if (!Array.isArray(images) || images.length < 1 || images.length > 4) throw userError(400, "Send one to four preview images.");
+    if (!images.every(i => typeof i === "string" && i.length < 8_000_000 && IMAGE_RE.test(i))) throw userError(400, "Each preview must be a PNG, JPEG or WebP image under 6 MB.");
+    res.json({ taskId: await createFromImages(images), kind: "multi" });
+  }));
+
+const kindOf = req => (req.query.kind === "multi" ? "multi" : "text");
+
 // Status and progress. Never returns Meshy's signed file URLs.
 router.get("/tasks/:id", asyncRoute(async (req, res) => {
   if (!validId(req.params.id)) throw userError(400, "Invalid task id.");
-  const t = await getTask(req.params.id);
+  const t = await getTask(req.params.id, kindOf(req));
   res.json({ status: t.status, progress: t.progress, thumbnail: t.thumbnail_url || null, error: t.task_error?.message || "", formats: Object.keys(t.model_urls || {}) });
 }));
 
@@ -52,7 +65,7 @@ router.get("/tasks/:id", asyncRoute(async (req, res) => {
 router.get("/tasks/:id/model", asyncRoute(async (req, res) => {
   if (!validId(req.params.id)) throw userError(400, "Invalid task id.");
   const format = TYPES[req.query.format] ? req.query.format : "glb";
-  const buf = await downloadModel(req.params.id, format);
+  const buf = await downloadModel(req.params.id, format, kindOf(req));
   res.set("Content-Type", TYPES[format]).set("Content-Disposition", `attachment; filename="model.${format}"`).send(buf);
 }));
 

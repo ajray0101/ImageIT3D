@@ -3,6 +3,8 @@ import { $ } from "../core/utils.js";
 import { toSTL, buildPackage, downloadBlob } from "../services/exporter.js";
 import { listProjects, getProject, createProject, updateProject, deleteProject } from "../services/projects.js";
 import { ensureListing } from "./listing.js";
+import { account, onAccountChange } from "../services/account.js";
+import { openSignIn } from "./account.js";
 
 function renderFiles(ctx) {
   const c = ctx.current, f = [
@@ -74,6 +76,18 @@ export function init(ctx) {
 
   if (!ctx.features.projects) return;
   $("#library").hidden = false;
+  $("#librarySigninBtn").addEventListener("click", () => openSignIn());
+  // With accounts on, the library belongs to whoever is signed in.
+  onAccountChange(({ enabled, user }) => {
+    const locked = enabled && !user;
+    $("#libraryActions").hidden = locked;
+    $("#librarySignin").hidden = !locked;
+    $("#libraryNote").textContent = !enabled ? "Save this product on the project server and reopen it later."
+      : user ? `Saved to your account (${user.email}). Open them from any computer.` : "Sign in or create a free account to save products and open them later.";
+    $("#libraryStatus").textContent = "";
+    if (locked) { $("#projectList").replaceChildren(); ctx.state.projectId = null; }
+    else refreshLibrary(ctx);
+  });
   $("#saveProject").addEventListener("click", async () => {
     const ls = $("#libraryStatus");
     try {
@@ -84,10 +98,11 @@ export function init(ctx) {
       refreshLibrary(ctx);
     } catch (e) {
       if (e.status === 404) { ctx.state.projectId = null; ls.textContent = "That project was deleted. Click Save again to create a new one."; }
+      else if (e.status === 401) { ls.textContent = "Your session ended. Sign in again to save."; openSignIn(); }
       else ls.textContent = e.message;
     }
   });
-  refreshLibrary(ctx);
+  if (!account().enabled) refreshLibrary(ctx);
 }
 
 export const render = renderFiles;

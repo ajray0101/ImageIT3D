@@ -5,10 +5,12 @@ import { colorModel } from "../services/meshy.js";
 import { checkPrompt } from "../config/content-rules.js";
 
 const isMeshyModel = ctx => ctx.state.spec.template === "imported" && Boolean(ctx.state.meshyTask);
+// Models built from previews come back colored already; "Add colors" is for Text to 3D models.
+const canAddColors = ctx => isMeshyModel(ctx) && ctx.state.meshyTask.kind !== "multi";
 
 // Run Meshy's color step on the current model. Throws with a plain-language message.
 export async function addColors(ctx, texturePrompt, onStatus) {
-  if (!isMeshyModel(ctx)) throw new Error("Colors can be added to models generated with Meshy in this app.");
+  if (!canAddColors(ctx)) throw new Error("Colors can be added to models generated from a text description in this app.");
   const prompt = (texturePrompt || ctx.state.meshyTask.prompt || "").trim();
   const verdict = checkPrompt(prompt);
   if (!verdict.allowed) throw new Error(verdict.message);
@@ -39,7 +41,7 @@ export function init(ctx) {
 
 export function render(ctx) {
   const meshy = isMeshyModel(ctx), colored = meshy && ctx.hasColor(), on = colored && ctx.state.showColor;
-  $("#colorTools").hidden = !(ctx.features.meshy && meshy);
+  $("#colorTools").hidden = !(ctx.features.meshy && canAddColors(ctx));
   if (meshy && !$("#colorPrompt").value && document.activeElement !== $("#colorPrompt")) $("#colorPrompt").value = ctx.state.meshyTask.prompt || "";
   $("#addColors").textContent = colored ? "Redo colors" : "Add colors";
   $("#viewMode").hidden = !colored;

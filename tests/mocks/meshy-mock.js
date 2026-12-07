@@ -1,19 +1,8 @@
-// Fake Meshy server for testing the generate and color flows WITHOUT spending credits.
-//
-//   Terminal 1:  npm run mock:meshy
-//   Terminal 2:  (PowerShell) $env:MESHY_BASE_URL="http://localhost:4010/openapi/v2/text-to-3d"; $env:MESHY_API_KEY="mock"; npm start
-//                (Git Bash)  MESHY_BASE_URL=http://localhost:4010/openapi/v2/text-to-3d MESHY_API_KEY=mock npm start
-//
-// Every request returns the same snowman-like shape after a few seconds. "refine" tasks return
-// it with colors (vertex colors), like Meshy's real color step.
+// Fake Meshy server for testing WITHOUT spending credits. See tests/mocks/start.js to run it.
+// Text to 3D previews return a plain snowman-like shape; refine and Multi-Image to 3D return it in color.
 import express from "express";
 import * as THREE from "three";
 
-const PORT = Number(process.env.MOCK_PORT || 4010);
-const DELAY_MS = Number(process.env.MOCK_DELAY_MS || 4000);
-const app = express();
-app.use(express.json());
-const tasks = new Map();
 
 // Build a simple figure: base disc, two body spheres, a hat. Colors per part for the refine version.
 function buildGlb(colored) {
@@ -61,30 +50,49 @@ function buildGlb(colored) {
 }
 const GLB = { plain: buildGlb(false), colored: buildGlb(true) };
 
-app.post("/openapi/v2/text-to-3d", (req, res) => {
-  const mode = req.body?.mode;
-  if (mode !== "preview" && mode !== "refine") return res.status(400).json({ message: "mode must be preview or refine" });
-  if (mode === "refine" && !tasks.has(req.body.preview_task_id)) return res.status(400).json({ message: "Invalid task ID" });
-  const id = `mock-${mode}-${Math.random().toString(36).slice(2, 12)}`;
-  tasks.set(id, { mode, created: Date.now() });
-  console.log(`${mode} task ${id}`, mode === "preview" ? `"${req.body.prompt}"` : `colors: "${req.body.texture_prompt || ""}"`);
-  res.json({ result: id });
-});
-
-app.get("/openapi/v2/text-to-3d/:id", (req, res) => {
-  const t = tasks.get(req.params.id);
-  if (!t) return res.status(404).json({ message: "Task not found" });
-  const elapsed = Date.now() - t.created, done = elapsed >= DELAY_MS;
-  res.json({
-    id: req.params.id, status: done ? "SUCCEEDED" : "IN_PROGRESS", progress: done ? 100 : Math.round((elapsed / DELAY_MS) * 99),
-    model_urls: done ? { glb: `http://localhost:${PORT}/files/${req.params.id}.glb` } : {}, task_error: null
+export function createMeshyMock({ delayMs = Number(process.env.MOCK_DELAY_MS || 4000), log = console.log } = {}) {
+  const DELAY_MS = delayMs;
+  const app = express();
+  app.use(express.json({ limit: "40mb" }));
+  const tasks = new Map();
+  app.post("/openapi/v2/text-to-3d", (req, res) => {
+    const mode = req.body?.mode;
+    if (mode !== "preview" && mode !== "refine") return res.status(400).json({ message: "mode must be preview or refine" });
+    if (mode === "refine" && !tasks.has(req.body.preview_task_id)) return res.status(400).json({ message: "Invalid task ID" });
+    const id = `mock-${mode}-${Math.random().toString(36).slice(2, 12)}`;
+    tasks.set(id, { mode, colored: mode === "refine", created: Date.now() });
+    log(`${mode} task ${id}`, mode === "preview" ? `"${req.body.prompt}"` : `colors: "${req.body.texture_prompt || ""}"`);
+    res.json({ result: id });
   });
-});
 
-app.get("/files/:id.glb", (req, res) => {
-  const t = tasks.get(req.params.id);
-  if (!t) return res.status(404).end();
-  res.type("model/gltf-binary").send(t.mode === "refine" ? GLB.colored : GLB.plain);
-});
+  function statusOf(req, res) {
+    const t = tasks.get(req.params.id);
+    if (!t) return res.status(404).json({ message: "Task not found" });
+    const elapsed = Date.now() - t.created, done = elapsed >= DELAY_MS;
+    res.json({
+      id: req.params.id, status: done ? "SUCCEEDED" : "IN_PROGRESS", progress: done ? 100 : Math.round((elapsed / DELAY_MS) * 99),
+      model_urls: done ? { glb: `${req.protocol}://${req.get("host")}/files/${req.params.id}.glb` } : {}, task_error: null
+    });
+  }
+  app.get("/openapi/v2/text-to-3d/:id", (req, res) => statusOf(req, res));
 
-app.listen(PORT, () => console.log(`Mock Meshy running at http://localhost:${PORT}/openapi/v2/text-to-3d`));
+
+  app.post("/openapi/v1/multi-image-to-3d", (req, res) => {
+    const imgs = req.body?.image_urls;
+    if (!Array.isArray(imgs) || imgs.length < 1 || imgs.length > 4) return res.status(400).json({ message: "image_urls must hold 1 to 4 images" });
+    if (!imgs.every(u => /^data:image\/(png|jpeg|webp);base64,/.test(u))) return res.status(400).json({ message: "Invalid image format" });
+    const id = `mock-multi-${Math.random().toString(36).slice(2, 12)}`;
+    tasks.set(id, { mode: "multi", colored: req.body.should_texture !== false, created: Date.now() });
+    log(`multi-image task ${id} from ${imgs.length} images${req.body.should_texture !== false ? ", textured" : ""}`);
+    res.json({ result: id });
+  });
+
+  app.get("/openapi/v1/multi-image-to-3d/:id", (req, res) => statusOf(req, res));
+
+  app.get("/files/:id.glb", (req, res) => {
+    const t = tasks.get(req.params.id);
+    if (!t) return res.status(404).end();
+    res.type("model/gltf-binary").send(t.colored ? GLB.colored : GLB.plain);
+  });
+  return app;
+}

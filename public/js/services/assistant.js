@@ -60,44 +60,69 @@ export function cleanRequest(text) {
     .trim() || text.trim();
 }
 
-// Returns { reply, model, generate, source }.
-//  model:    a template spec to show right away
-//  generate: a description to send to Meshy (for things the templates can't make)
-export async function designReply({ text, spec, chat, hasImport }) {
+// Returns { reply, action, model, description, change, generate, source }.
+//   action "template": show `model` (a built-in shape) right away
+//   action "preview":  draw four previews of `description` (needs OpenAI on the server)
+//   action "revise":   redraw the current previews with `change`
+//   action "build":    send the approved previews to Meshy
+//   generate:          no previews available, so send `generate` straight to Meshy's Text to 3D
+export async function designReply({ text, spec, chat, hasImport, hasPreviews }) {
   const verdict = checkPrompt(text);
-  if (!verdict.allowed) return { reply: verdict.message, model: null, generate: null, source: "rules" };
+  if (!verdict.allowed) return { reply: verdict.message, action: "none", model: null, generate: null, source: "rules" };
+  const hasImage = chat.slice(-14).some(m => m.imageData);
   const f = await features();
   let result = null;
 
   if (f.assistant) {
     try {
-      const turns = chat.filter((m, i) => !(i === 0 && m.role === "assistant")).slice(-12);
-      const r = await api("/api/assistant/design", { method: "POST", body: { messages: turns, spec } });
+      const sourceTurns = chat.filter((m, i) => !(i === 0 && m.role === "assistant")).slice(-14);
+      const imageSource = [...sourceTurns].reverse().find(m => m.imageData);
+      const turns = sourceTurns.map(m => ({ role: m.role, content: m.content }));
+      if (imageSource) {
+        const match = imageSource.imageData.dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/);
+        if (!match) throw new Error("The attached image could not be prepared. Please attach it again.");
+        const imageTurn = sourceTurns.indexOf(imageSource);
+        turns[imageTurn].image = { mediaType: match[1], data: match[2] };
+      }
+      const r = await api("/api/assistant/design", { method: "POST", body: { messages: turns, spec, hasPreviews } });
       if (typeof r.reply === "string") {
-        let model = r.model && TEMPLATES[r.model.template] ? r.model : null;
+        let model = r.action === "template" && r.model && TEMPLATES[r.model.template] ? r.model : null;
         if (model && model.template === "imported" && !hasImport) model = null;
         if (model && !model.text) model.text = spec.text;
-        result = { reply: r.reply, model, generate: typeof r.generate === "string" && r.generate ? r.generate : null, source: "claude" };
+        result = { reply: r.reply, action: model ? "template" : r.action || "none", model, description: r.description || null, change: r.change || null, name: r.name || null, generate: null, source: f.chatProvider || "ai" };
       }
     } catch (e) {
-      result = { ...localDesigner(text, spec), generate: null, source: "built-in", note: `Claude couldn't answer (${e.message}), so the built-in designer did.` };
+      result = hasImage
+        ? { reply: `The chat AI couldn't answer (${e.message}). Please try again.`, action: "none", model: null, generate: null, source: "ai" }
+        : { ...localDesigner(text, spec), action: "none", generate: null, source: "built-in", note: `The chat AI couldn't answer (${e.message}), so the built-in designer did.` };
     }
   }
-  if (!result) result = { ...localDesigner(text, spec), generate: null, source: "built-in" };
+  if (!result) {
+    result = hasImage
+      ? { reply: "Image understanding needs an OpenAI or Claude chat AI key on the server. You can describe the image in your message instead.", action: "none", model: null, generate: null, source: "built-in" }
+      : { ...localDesigner(text, spec), action: "none", generate: null, source: "built-in" };
+  }
+  if (result.model && result.action !== "template") result.action = "template";
 
-  // Nothing in the templates fits: hand the description to Meshy if it's available.
-  if (!result.model && !result.generate && result.source === "built-in" && f.meshy) {
-    const description = cleanRequest(text);
-    result = { ...result, reply: `I'll generate "${description}" with Meshy. This usually takes a few minutes.`, generate: description };
-  } else if (!result.model && !result.generate && result.source === "built-in") {
-    result.reply = "I can make vases, planters, pen holders, bowls, coasters, trays, keychain tags and phone stands. " +
-      "To make anything else, like animals or figures, the project server needs a Meshy API key (MESHY_API_KEY in .env).";
+  // The AI wants previews but the server can't draw them: go straight to Meshy instead, if possible.
+  if ((result.action === "preview" || result.action === "revise") && !f.previews) {
+    result.action = "none";
+    if (f.meshy) { result.generate = result.description; result.reply += " (Previews need an OpenAI key, so I'll build it directly with Meshy.)"; }
+    else result.reply += " (Making custom shapes needs an OpenAI key for previews and a Meshy key for the 3D model.)";
   }
-  if (result.generate && !f.meshy) {
-    result = { ...result, generate: null, reply: result.reply + " (Generating custom shapes needs a Meshy API key on the server.)" };
+
+  // Built-in designer found no template: hand the description to Meshy if it's available.
+  if (result.source === "built-in" && !result.model && !hasImage) {
+    if (f.meshy) {
+      const description = cleanRequest(text);
+      result = { ...result, reply: `I'll generate "${description}" with Meshy. This usually takes a few minutes.`, generate: description };
+    } else {
+      result.reply = "I can make vases, planters, pen holders, bowls, coasters, trays, keychain tags and phone stands. " +
+        "To make anything else, like animals or figures, the project server needs an OpenAI key (for previews) and a Meshy key (for the 3D model).";
+    }
   }
-  if (result.generate && !checkPrompt(result.generate).allowed) {
-    result = { reply: checkPrompt(result.generate).message, model: null, generate: null, source: "rules" };
+  for (const t of [result.generate, result.description, result.change]) {
+    if (t && !checkPrompt(t).allowed) return { reply: checkPrompt(t).message, action: "none", model: null, generate: null, source: "rules" };
   }
   return result;
 }

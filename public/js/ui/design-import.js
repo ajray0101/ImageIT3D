@@ -37,6 +37,28 @@ export async function generateAndImport(ctx, prompt, onStatus) {
   return title;
 }
 
+// Does a GLB carry colors (textures or vertex colors)? Reads only its JSON header.
+export function glbHasColor(buf) {
+  try {
+    const dv = new DataView(buf), len = dv.getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, len)));
+    return Boolean(json.textures?.length || json.meshes?.some(m => m.primitives?.some(p => p.attributes?.COLOR_0 !== undefined)));
+  } catch { return false; }
+}
+
+// Load a model Meshy built from the four previews. It's already colored when Meshy textured it.
+export async function importBuiltModel(ctx, { buffer, taskId, kind }, description, onStatus, name = null) {
+  onStatus("Loading the model…");
+  const title = name ? name.slice(0, 60) : nameFromPrompt(description);
+  await useBuffer(ctx, buffer, "glb", title + ".glb", { announce: false, meshyTask: { id: taskId, kind, prompt: description }, title });
+  if (glbHasColor(buffer)) {
+    await ctx.setColorBuffer(buffer);
+    ctx.state.showColor = true;
+    ctx.refresh();
+  }
+  return title;
+}
+
 export function init(ctx) {
   const st = $("#importStatus");
   $("#importFile").addEventListener("change", async e => {
@@ -51,7 +73,8 @@ export function init(ctx) {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#importFile").click(); }
   });
 
-  if (!ctx.features.meshy) return; // panel stays hidden without a server key
+  // With previews on, the chat is the one place to create models. Otherwise offer the direct box.
+  if (!ctx.features.meshy || ctx.features.previews) return;
   $("#meshyGen").hidden = false;
   $("#meshyGo").addEventListener("click", async () => {
     const btn = $("#meshyGo"), ms = $("#meshyStatus"), prompt = $("#meshyPrompt").value.trim();

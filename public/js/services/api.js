@@ -7,7 +7,7 @@ export function features() {
     featuresP = fetch("/api/health")
       .then(r => (r.ok ? r.json() : {}))
       .catch(() => ({}))
-      .then(j => ({ meshy: Boolean(j.meshy), assistant: Boolean(j.assistant), projects: Boolean(j.projects) }));
+      .then(j => ({ meshy: Boolean(j.meshy), assistant: Boolean(j.assistant), chatProvider: j.chatProvider || null, previews: Boolean(j.previews), projects: Boolean(j.projects), accounts: Boolean(j.accounts) }));
   }
   return featuresP;
 }

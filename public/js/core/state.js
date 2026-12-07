@@ -14,7 +14,8 @@ export function defaultState() {
     market: "etsy", costs: { filament: 22, laborMin: 10, laborRate: 18, packaging: 1.5 },
     notes: "", listing: { title: "", description: "", tags: "" },
     projectId: null,
-    meshyTask: null,   // { id, prompt } when the current model was generated with Meshy
+    meshyTask: null,   // { id, kind, prompt } when the current model was generated with Meshy
+    latestPreview: null, // { id, description, built } the newest four-view preview in the chat
     showColor: false   // show Meshy's full-color version instead of the filament color
   };
 }

@@ -1,4 +1,6 @@
-// /api/projects  Save and reopen products. Backed by server/db/projectStore.js.
+// /api/projects  Save and reopen products. With accounts on, you must be signed in and you
+// only ever see your own projects. Without accounts (local development), everything is
+// stored under the owner "local".
 import { Router } from "express";
 import { asyncRoute, userError } from "../middleware/asyncRoute.js";
 
@@ -18,25 +20,30 @@ function clean(body) {
   };
 }
 
-export function projectRoutes(store) {
+export function projectRoutes(store, { accounts = false } = {}) {
   const router = Router();
-  router.get("/", asyncRoute(async (req, res) => res.json(await store.list())));
+  router.use((req, res, next) => {
+    if (accounts && !req.user) return res.status(401).json({ error: "Sign in to save and open projects." });
+    req.owner = accounts ? req.user.id : "local";
+    next();
+  });
+  router.get("/", asyncRoute(async (req, res) => res.json(await store.list(req.owner))));
   router.get("/:id", asyncRoute(async (req, res) => {
     if (!validId(req.params.id)) throw userError(400, "Invalid project id.");
-    const p = await store.get(req.params.id);
+    const p = await store.get(req.params.id, req.owner);
     if (!p) throw userError(404, "Project not found.");
     res.json(p);
   }));
-  router.post("/", asyncRoute(async (req, res) => res.status(201).json(await store.create(clean(req.body)))));
+  router.post("/", asyncRoute(async (req, res) => res.status(201).json(await store.create(clean(req.body), req.owner))));
   router.put("/:id", asyncRoute(async (req, res) => {
     if (!validId(req.params.id)) throw userError(400, "Invalid project id.");
-    const p = await store.update(req.params.id, clean(req.body));
+    const p = await store.update(req.params.id, clean(req.body), req.owner);
     if (!p) throw userError(404, "Project not found.");
     res.json(p);
   }));
   router.delete("/:id", asyncRoute(async (req, res) => {
     if (!validId(req.params.id)) throw userError(400, "Invalid project id.");
-    if (!(await store.remove(req.params.id))) throw userError(404, "Project not found.");
+    if (!(await store.remove(req.params.id, req.owner))) throw userError(404, "Project not found.");
     res.status(204).end();
   }));
   return router;

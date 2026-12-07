@@ -61,10 +61,16 @@ Keys are read from `.env` in `server/config.js` and never sent to the browser. E
 | `GET /api/health` | | `{ meshy, assistant, projects }` |
 | `POST /api/meshy/preview` | `{ prompt }` | `{ taskId }` |
 | `POST /api/meshy/refine` | `{ previewTaskId, texturePrompt }` | `{ taskId }` (adds colors to a generated model) |
-| `GET /api/meshy/tasks/:id` | | `{ status, progress, thumbnail, error, formats }` |
+| `GET /api/meshy/tasks/:id?kind=multi` | | `{ status, progress, thumbnail, error, formats }` |
 | `GET /api/meshy/tasks/:id/model?format=glb` | | The model file |
-| `POST /api/assistant/design` | `{ messages, spec }` | `{ reply, model }` |
+| `POST /api/assistant/design` | `{ messages, spec, hasPreviews }` | `{ reply, action, model, description, change, name }` |
+| `POST /api/previews` | `{ description, previous?, change? }` | `{ image, layout }`: a 2x2 sheet (front, left, back, right) |
+| `POST /api/meshy/multi` | `{ images: [front, left, back, right] }` as data URLs | `{ taskId, kind: "multi" }` |
 | `POST /api/assistant/listing` | listing details | `{ title, description, tags }` |
+| `GET /api/auth/me` | | `{ enabled, user }` |
+| `POST /api/auth/signup` | `{ email, password }` | `{ user }`, or `{ needsConfirmation, message }` |
+| `POST /api/auth/signin` | `{ email, password }` | `{ user }` and session cookies |
+| `POST /api/auth/signout` | | `{ user: null }` and clears cookies |
 | `GET /api/projects` | | `[{ id, name, createdAt, updatedAt }]` |
 | `GET /api/projects/:id` | | Full project |
 | `POST /api/projects` | `{ name, spec, settings, listing }` | Created project (201) |
@@ -78,6 +84,15 @@ Errors are always JSON: `{ "error": "Plain-language message" }`.
 ### Add a printer, material or marketplace
 
 Add an entry to `PRINTERS`, `MATERIALS` or `MARKETS` in `public/js/config/catalog.js`. The dropdowns and calculations pick it up automatically.
+
+### How a custom product gets made
+
+1. `ui/design-chat.js` sends the conversation to `POST /api/assistant/design`. One optional PNG, JPEG or WebP image (up to 4 MB) can be attached to a seller turn; the route validates it and each provider converts it to its vision-image format. The chat AI (`server/services/llm.js`: OpenAI, else Claude) answers with an `action`: `none` (just talk or ask one question), `template` (built-in shape), `preview`, `revise` or `build`. The prompt is `server/prompts/design.js`.
+2. `preview` / `revise` call `POST /api/previews`. OpenAI draws all four views on one 2x2 sheet (`server/prompts/previews.js`) so they show the same object; a revision edits the previous sheet instead of starting over. Sheets are stored in the browser's IndexedDB.
+3. `build` (or the Build 3D model button) splits the sheet into four images in the browser (`services/previews.js`) and sends them to `POST /api/meshy/multi`, which runs Meshy's Multi-Image to 3D. The model comes back painted with the preview colors.
+4. Without an OpenAI key, custom requests skip previews and go straight to Meshy's Text to 3D.
+
+To test all of this without spending credits, run `npm run mocks` and point the app at the mock servers (instructions at the top of `tests/mocks/start.js`).
 
 ### Change what the app refuses to make
 
@@ -118,8 +133,16 @@ In `evaluate()` in `public/js/analysis/printability.js`, push another `{ l: "pas
 3. Call it from a module in `public/js/services/` using `api()` from `services/api.js`.
 4. Add a test in `tests/server.test.js`.
 
+### Accounts and security
+
+- **Sign-up and sign-in** go through our server (`server/routes/auth.js`) to Supabase Auth (`server/auth/supabaseAuth.js`). Supabase stores and hashes passwords; this app never sees them after the request.
+- **Sessions** are two httpOnly, SameSite=Lax cookies (`server/auth/session.js`), so JavaScript in the page can't read the tokens. Expired access tokens are refreshed automatically. State-changing requests from other websites are rejected by an Origin check.
+- **Every project query is filtered by owner** in `server/db/supabaseStore.js`. The table also has Row Level Security rules (`supabase/schema.sql`) as a second lock, so a user can only reach their own rows even with the public key.
+- **Limits:** sign-in and sign-up are rate limited, passwords need 8+ characters with a letter and a number, and wrong-password messages don't reveal whether an email has an account.
+- **Tests** (`tests/accounts.test.js`) use a fake account provider (`tests/mocks/fake-auth.js`) and check that one account can't read, change or delete another's projects.
+
 ### Swap in a real database
 
-Replace `server/db/projectStore.js` with your database code and keep the same five async functions: `list()`, `get(id)`, `create(data)`, `update(id, data)`, `remove(id)`. Nothing else has to change. Put connection settings in `.env` and `.env.example`, and keep the JSON store working for teammates who don't run the database locally.
+Supabase is already supported (`server/db/supabaseStore.js`). For another database, write a store with the same five async functions, each taking the owner's id last: `list(owner)`, `get(id, owner)`, `create(data, owner)`, `update(id, data, owner)`, `remove(id, owner)`. Nothing else has to change. Put connection settings in `.env` and `.env.example`, and keep the JSON store working for teammates who don't run the database locally.
 
 To store imported meshes in the library, send the mesh to the server separately (they can be several MB) and keep a reference in the project.
