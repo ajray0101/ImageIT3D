@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in · ImageIT3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/login.css">
+</head>
+<body class="login-page">
+<main class="login">
+  <section class="login-story" aria-hidden="true">
+    <div class="mark">
+      <svg width="30" height="30" viewBox="0 0 30 30"><rect x="3" y="21" width="24" height="4" rx="1" fill="currentColor" opacity=".25"/><path d="M8 21 L10 9 Q15 5 20 9 L22 21 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.2 16h11.6M9.8 12.5h10.4" stroke="currentColor" stroke-width="1.5" opacity=".55"/></svg>
+      ImageIT3D + LaunchIT3D
+    </div>
+    <h2 class="story-head">From an idea to a listing, saved to your account.</h2>
+    <svg class="printing" viewBox="0 0 240 220" role="presentation">
+      <defs><clipPath id="vaseShape"><path d="M84 200 C74 150 66 118 82 86 C92 66 96 52 92 34 L148 34 C144 52 148 66 158 86 C174 118 166 150 156 200 Z"/></clipPath></defs>
+      <g class="bed"><path d="M20 204 H220"/><path d="M40 210 H200" opacity=".5"/></g>
+      <g clip-path="url(#vaseShape)" class="layers"></g>
+      <path class="outline" d="M84 200 C74 150 66 118 82 86 C92 66 96 52 92 34 L148 34 C144 52 148 66 158 86 C174 118 166 150 156 200 Z"/>
+    </svg>
+    <ol class="story-steps">
+      <li><span><b>Describe it</b> in plain words, or show a picture.</span></li>
+      <li><span><b>Check it prints</b> and fix problems in one click.</span></li>
+      <li><span><b>List it for sale</b> with a price, title and tags.</span></li>
+    </ol>
+  </section>
+
+  <section class="login-panel">
+    <div class="mark mobile-mark" aria-hidden="true">ImageIT3D + LaunchIT3D</div>
+    <form class="login-card" id="loginForm" novalidate>
+      <h1 id="loginTitle">Sign in</h1>
+      <p class="login-lede" id="loginLede">Your products are saved to your account, so you can pick up where you left off on any computer.</p>
+
+      <div class="lf" id="emailField">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" maxlength="254" required>
+      </div>
+      <div class="lf" id="passwordField">
+        <div class="lf-row">
+          <label for="password" id="passwordLabel">Password</label>
+          <button type="button" class="textbtn" id="forgotLink">Forgot password?</button>
+        </div>
+        <div class="pw">
+          <input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="72" required>
+          <button type="button" class="textbtn" id="showPassword" aria-pressed="false" aria-controls="password">Show</button>
+        </div>
+        <p class="lf-hint" id="passwordHint" hidden>At least 8 characters, with a letter and a number.</p>
+      </div>
+
+      <p class="login-status" id="loginStatus" role="alert"></p>
+      <button class="btn login-submit" type="submit" id="loginSubmit">Sign in</button>
+      <p class="login-switch" id="switchRow"><span id="switchText">New here?</span> <button type="button" class="textbtn" id="switchMode">Create an account</button></p>
+    </form>
+
+    <div class="login-card" id="noAccounts" hidden>
+      <h1>Accounts aren't set up</h1>
+      <p class="login-lede">This server doesn't have the Supabase keys in its <code>.env</code> file, so there's nothing to sign in to. You can still use the app; projects save on this server.</p>
+      <a class="btn login-submit" href="/">Open the app</a>
+    </div>
+  </section>
+</main>
+<script type="module" src="js/login.js"></script>
+</body>
+</html>

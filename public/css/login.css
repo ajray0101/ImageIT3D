@@ -1,0 +1,54 @@
+/* Login page. Uses the color and font tokens from styles.css. */
+body.login-page{height:auto;min-height:100%}
+.login{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(360px,1fr);min-height:100vh}
+
+/* Left: the story, on the same grid as the 3D printer bed in the app */
+.login-story{position:relative;display:flex;flex-direction:column;gap:clamp(16px,3vh,28px);padding:clamp(24px,5vh,40px) 48px;overflow:hidden;
+  background-color:var(--stage);
+  background-image:linear-gradient(var(--grid2) 1px,transparent 1px),linear-gradient(90deg,var(--grid2) 1px,transparent 1px);
+  background-size:28px 28px}
+.mark{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:800;font-size:1.15rem;letter-spacing:-.01em}
+.story-head{font-size:clamp(1.9rem,3.4vw,2.9rem);line-height:1.05;letter-spacing:-.02em;max-width:15ch}
+.printing{width:min(300px,70%);height:auto;max-height:32vh;align-self:center;margin:auto 0;flex:0 1 auto;min-height:0}
+.printing .bed path{stroke:var(--grid);stroke-width:3;stroke-linecap:round}
+.printing .outline{fill:none;stroke:var(--teal);stroke-width:2;stroke-dasharray:5 6;opacity:.55}
+.printing .layers rect{fill:var(--teal)}
+.printing .layers rect:nth-child(odd){fill:color-mix(in srgb,var(--teal) 82%,var(--panel))}
+.story-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:step;max-width:42ch}
+.story-steps li{counter-increment:step;display:flex;gap:12px;align-items:baseline;color:var(--muted)}
+.story-steps li::before{content:counter(step);flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;
+  background:var(--panel);border:1.5px solid var(--teal);color:var(--teal);font-weight:700;font-size:.85rem}
+.story-steps b{color:var(--ink)}
+
+/* Right: the form */
+.login-panel{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:40px 24px;background:var(--panel)}
+.mobile-mark{display:none}
+.login-card{width:100%;max-width:400px}
+.login-card h1{font-size:2rem;letter-spacing:-.02em}
+.login-lede{color:var(--muted);margin:8px 0 26px}
+.lf{margin:0 0 16px}
+.lf[hidden]{display:none}
+.lf label{display:block;font-weight:700;font-size:.92rem;margin-bottom:6px}
+.lf-row{display:flex;justify-content:space-between;align-items:baseline}
+.lf input{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px 13px;background:var(--panel);font-size:1rem}
+.lf input:focus{border-color:var(--teal)}
+.pw{position:relative}
+.pw input{padding-right:64px}
+.pw .textbtn{position:absolute;right:10px;top:50%;transform:translateY(-50%)}
+.lf-hint{font-size:.85rem;color:var(--muted);margin:6px 0 0}
+.textbtn{background:none;border:0;padding:2px 0;color:var(--teal);font-weight:700;font-size:.88rem;cursor:pointer}
+.textbtn[hidden]{display:none}
+.login-status{min-height:1.5em;margin:4px 0 12px;font-size:.92rem;color:var(--fail)}
+.login-status.ok{color:var(--pass)}
+.login-submit{width:100%;padding:13px 18px;font-size:1rem;text-align:center}
+a.login-submit{display:block;text-decoration:none}
+.login-switch{margin:18px 0 0;text-align:center;color:var(--muted);font-size:.92rem}
+.login-switch[hidden]{display:none}
+.login-card[hidden]{display:none}
+
+@media (max-width:860px){
+  .login{grid-template-columns:1fr}
+  .login-story{display:none}
+  .login-panel{justify-content:flex-start;padding-top:48px}
+  .mobile-mark{display:block;margin-bottom:28px;align-self:stretch;max-width:400px;margin-inline:auto;width:100%}
+}

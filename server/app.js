@@ -34,7 +34,13 @@ export function createApp(options = {}) {
   app.use("/api/assistant/design", express.json({ limit: "6mb" })); // chat with one reference image
   app.use(express.json({ limit: "300kb" }));
   app.use("/api", sameOrigin, attachUser(auth));
-  app.use(express.static(config.publicDir));
+  app.use(express.static(config.publicDir, { extensions: ["html"] })); // /login serves login.html
+
+  // With accounts on, the design tools (which spend OpenAI and Meshy credits) need a signed-in user.
+  if (auth) {
+    app.use(["/api/assistant", "/api/previews", "/api/meshy"], (req, res, next) =>
+      req.user ? next() : res.status(401).json({ error: "Sign in to use the design tools." }));
+  }
 
   // The page calls this on load to decide which panels to show.
   app.get("/api/health", (req, res) => res.json({

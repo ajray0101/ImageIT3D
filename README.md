@@ -34,13 +34,15 @@ Each teammate uses their own `.env`. It's in `.gitignore`; never commit it. If a
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. In **SQL Editor**, paste all of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. It creates the `projects` table with Row Level Security.
-3. In **Authentication → URL Configuration**, set **Site URL** to `http://localhost:3000` (or your deployed address), so confirmation emails link back to the app.
+3. In **Authentication → URL Configuration**, set **Site URL** to `http://localhost:3000` and add `http://localhost:3000/login` under **Redirect URLs** (use your deployed address when you put it online). Confirmation and password-reset emails link back to the login page.
 4. In **Project Settings → API Keys**, copy the Project URL, the publishable key and a secret key into `.env`.
 5. Restart with `npm start`. The startup message should say `Accounts: on (Supabase)`.
 
+With accounts on, everyone starts at the login page (`/login`): sign in, create an account, or reset a forgotten password. Once signed in, every product you make is saved to your account automatically and listed under **My projects**, on any computer. The design tools (chat, previews, Meshy) only work for signed-in users, so strangers can't spend your API credits.
+
 Supabase asks new users to confirm their email by default. For quick class demos you can turn that off under **Authentication → Sign In / Providers → Email**, but leave it on for anything real.
 
-To try the sign-in screens without Supabase, run `npm run dev:accounts` (accounts are fake and kept in memory).
+To try the login page without Supabase, run `npm run dev:accounts` (accounts are fake and kept in memory, and the reset email isn't really sent).
 
 ## Scripts
 

@@ -1,5 +1,5 @@
-// Account provider backed by Supabase Auth. The rest of the server only uses these five
-// functions, so tests can swap in a fake provider (see tests/accounts.test.js).
+// Account provider backed by Supabase Auth. The rest of the server only uses the functions
+// returned below, so tests can swap in a fake provider (see tests/mocks/fake-auth.js).
 import { createClient } from "@supabase/supabase-js";
 import { userError } from "../middleware/asyncRoute.js";
 
@@ -41,6 +41,22 @@ export function createSupabaseAuth({ url, publishableKey, secretKey }) {
     async getUser(accessToken) {
       const { data, error } = await client.auth.getUser(accessToken);
       return error ? null : toUser(data.user);
+    },
+    // Emails a password-reset link. Never reveals whether the email has an account.
+    async sendPasswordReset(email, redirectTo) {
+      const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
+      if (error && /rate|too many/i.test(error.message)) throw authError(error, "");
+    },
+    // Sets a new password for the signed-in user (also used after a reset link).
+    async updatePassword(accessToken, refreshToken, password) {
+      const c = createClient(url, publishableKey, opts);
+      const { error: e1 } = await c.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+      if (e1) throw userError(401, "That link has expired. Ask for a new password reset email.");
+      const { error } = await c.auth.updateUser({ password });
+      if (error) {
+        if (/different from the old|same/i.test(error.message)) throw userError(400, "Choose a password you haven't used before.");
+        throw authError(error, "Couldn't change the password. Ask for a new reset email and try again.");
+      }
     },
     async signOut(accessToken) {
       // Revokes the session's refresh tokens on Supabase. The cookies are cleared either way.

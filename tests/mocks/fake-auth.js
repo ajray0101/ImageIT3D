@@ -1,4 +1,4 @@
-// Stand-in for Supabase Auth with the same five functions as server/auth/supabaseAuth.js.
+// Stand-in for Supabase Auth with the same functions as server/auth/supabaseAuth.js.
 // Accounts live in memory and vanish when the process stops.
 import crypto from "node:crypto";
 
@@ -13,6 +13,9 @@ export function fakeAuth({ confirmEmail = false } = {}) {
   };
   return {
     access, // exposed so tests can expire every access token
+    resets: [], // emails that asked for a password reset
+    // Simulates clicking an email link: returns the tokens Supabase would put in the address.
+    emailLinkSession(email) { const u = users.get(email); return u ? issue(u.user) : null; },
     async signUp(email, password) {
       if (users.has(email)) throw fail(401, "Couldn't create that account. Try a different email or sign in.");
       const user = { id: crypto.randomUUID(), email };
@@ -30,6 +33,12 @@ export function fakeAuth({ confirmEmail = false } = {}) {
       return { user, session: issue(user) };
     },
     async getUser(token) { return access.get(token) || null; },
-    async signOut(token) { access.delete(token); }
+    async signOut(token) { access.delete(token); },
+    async sendPasswordReset(email) { this.resets.push(email); },
+    async updatePassword(accessToken, refreshToken, password) {
+      const user = access.get(accessToken);
+      if (!user) throw fail(401, "That link has expired. Ask for a new password reset email.");
+      users.get(user.email).password = password;
+    }
   };
 }

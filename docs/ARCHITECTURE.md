@@ -71,6 +71,9 @@ Keys are read from `.env` in `server/config.js` and never sent to the browser. E
 | `POST /api/auth/signup` | `{ email, password }` | `{ user }`, or `{ needsConfirmation, message }` |
 | `POST /api/auth/signin` | `{ email, password }` | `{ user }` and session cookies |
 | `POST /api/auth/signout` | | `{ user: null }` and clears cookies |
+| `POST /api/auth/forgot` | `{ email }` | `{ message }` (same for every email) |
+| `POST /api/auth/session` | `{ accessToken, refreshToken, expiresIn }` from an email link | `{ user }` and session cookies |
+| `POST /api/auth/password` | `{ password }` (signed in) | `{ user, message }` |
 | `GET /api/projects` | | `[{ id, name, createdAt, updatedAt }]` |
 | `GET /api/projects/:id` | | Full project |
 | `POST /api/projects` | `{ name, spec, settings, listing }` | Created project (201) |
@@ -135,9 +138,14 @@ In `evaluate()` in `public/js/analysis/printability.js`, push another `{ l: "pas
 
 ### Accounts and security
 
+- **The login page** (`public/login.html`, `public/js/login.js`) is the only place to sign in, create an account or reset a password. With accounts on, `app.js` sends anyone who isn't signed in there before the app loads, and any request that comes back 401 later (an ended session) does the same.
+- **Autosave** (`public/js/ui/library.js`): every change goes through `ctx.save()`, which saves to the signed-in account 1.5 seconds after the last change. **My projects** lists, opens and deletes them. Without accounts, projects save to the local server only when you click Save project.
+- **Per-person browser state:** the browser's copy of your work is tagged with your account id and cleared on sign out, so the next person on a shared computer starts fresh. Detailed 3D models (Meshy or imported) are kept in this browser per project; moving them to Supabase Storage is the next step.
 - **Sign-up and sign-in** go through our server (`server/routes/auth.js`) to Supabase Auth (`server/auth/supabaseAuth.js`). Supabase stores and hashes passwords; this app never sees them after the request.
 - **Sessions** are two httpOnly, SameSite=Lax cookies (`server/auth/session.js`), so JavaScript in the page can't read the tokens. Expired access tokens are refreshed automatically. State-changing requests from other websites are rejected by an Origin check.
 - **Every project query is filtered by owner** in `server/db/supabaseStore.js`. The table also has Row Level Security rules (`supabase/schema.sql`) as a second lock, so a user can only reach their own rows even with the public key.
+- **Email links:** confirmation and password-reset links land on `/login` with tokens in the address. The page sends them to `POST /api/auth/session`, which checks them with Supabase before setting the cookies. `POST /api/auth/forgot` answers the same way whether or not the email has an account.
+- **Paid tools need an account:** with accounts on, `/api/assistant`, `/api/previews` and `/api/meshy` return 401 to anyone not signed in, and hourly limits count per account.
 - **Limits:** sign-in and sign-up are rate limited, passwords need 8+ characters with a letter and a number, and wrong-password messages don't reveal whether an email has an account.
 - **Tests** (`tests/accounts.test.js`) use a fake account provider (`tests/mocks/fake-auth.js`) and check that one account can't read, change or delete another's projects.
 

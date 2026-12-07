@@ -17,9 +17,11 @@
       ImageIT3D + LaunchIT3D <small>idea to listing</small>
     </div>
     <div class="topactions">
+      <span class="savestate" id="saveState" aria-live="polite"></span>
+      <button class="linkbtn" id="myProjectsBtn" hidden>My projects</button>
       <div class="account" id="account" hidden>
         <span class="who" id="accountEmail"></span>
-        <button class="linkbtn" id="accountBtn">Sign in</button>
+        <button class="linkbtn" id="signOutBtn">Sign out</button>
       </div>
       <button class="linkbtn" id="aboutBtn">About this project</button>
     </div>
@@ -179,10 +181,11 @@
         <section class="block" id="library" aria-labelledby="libraryH" hidden>
           <h3 id="libraryH">Project library</h3>
           <p class="note" id="libraryNote">Save this product on the project server and reopen it later.</p>
-          <div class="actions" id="libraryActions"><button class="btn" id="saveProject">Save project</button></div>
-          <div class="actions" id="librarySignin" hidden><button class="btn" id="librarySigninBtn">Sign in to save</button></div>
+          <div class="actions">
+            <button class="btn" id="saveProject">Save project</button>
+            <button class="btn ghost" id="openProjects">Open saved projects</button>
+          </div>
           <p class="status" id="libraryStatus" aria-live="polite"></p>
-          <ul class="files" id="projectList"></ul>
         </section>
         <div class="next"><button class="btn ghost" id="startOver">Start a new product</button></div>
       </div>
@@ -190,20 +193,18 @@
   </main>
 </div>
 
-<dialog id="authDialog" aria-labelledby="authTitle">
-  <form class="inner authform" id="authForm" novalidate>
-    <h2 id="authTitle">Sign in</h2>
-    <p class="note" id="authLede">Sign in to save your products and open them from any computer.</p>
-    <div class="field"><label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" required maxlength="254"></div>
-    <div class="field"><label for="authPassword">Password</label><input id="authPassword" type="password" autocomplete="current-password" required minlength="8" maxlength="72"></div>
-    <p class="note" id="authHint" hidden>At least 8 characters, with a letter and a number.</p>
-    <p class="status authstatus" id="authStatus" role="alert"></p>
-    <div class="actions">
-      <button class="btn" type="submit" id="authSubmit">Sign in</button>
-      <button class="btn ghost" type="button" id="authCancel">Cancel</button>
+
+<dialog id="projectsDialog" aria-labelledby="projectsTitle">
+  <div class="inner projects">
+    <div class="projects-head">
+      <h2 id="projectsTitle">My projects</h2>
+      <button class="btn" id="newProduct">New product</button>
     </div>
-    <p class="authswitch"><span id="authSwitchText">New here?</span> <button type="button" class="copy" id="authSwitch">Create an account</button></p>
-  </form>
+    <p class="note" id="projectsNote"></p>
+    <p class="status" id="projectsStatus" aria-live="polite"></p>
+    <ul class="projectlist" id="projectList"></ul>
+    <div class="actions"><button class="btn ghost" id="projectsClose">Close</button></div>
+  </div>
 </dialog>
 
 <dialog id="about">

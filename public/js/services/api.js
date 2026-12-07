@@ -19,6 +19,8 @@ export async function api(path, { method = "GET", body, raw = false } = {}) {
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined
   });
+  // A signed-out session on a protected route: let the app send the user to the login page.
+  if (r.status === 401 && !path.startsWith("/api/auth/")) window.dispatchEvent(new CustomEvent("it3d:signed-out"));
   if (raw && r.ok) return r;
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(data.error || `Request failed (${r.status})`), { status: r.status });

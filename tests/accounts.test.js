@@ -8,6 +8,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 process.env.MESHY_API_KEY = ""; process.env.OPENAI_API_KEY = ""; process.env.ANTHROPIC_API_KEY = "";
+process.env.AUTH_MAX_PER_15_MIN = "1000"; // this file makes many sign-ins from one address; the limit has its own test
 const { createApp } = await import("../server/app.js");
 const { createProjectStore } = await import("../server/db/projectStore.js");
 const { fakeAuth } = await import("./mocks/fake-auth.js");
@@ -126,4 +127,67 @@ test("email confirmation flow returns a message instead of a session", async () 
   assert.match(j.message, /confirmation link/);
   assert.equal(r.headers.getSetCookie().length, 0);
   s.close(); await fs.rm(dir2, { recursive: true, force: true });
+});
+
+test("design tools need a signed-in user when accounts are on", async () => {
+  const b = browser();
+  for (const p of ["/api/assistant/design", "/api/previews", "/api/meshy/preview"]) {
+    const r = await b(p, { method: "POST", body: {} });
+    assert.equal(r.status, 401, p);
+    assert.match((await r.json()).error, /Sign in/);
+  }
+  await b("/api/auth/signup", { method: "POST", body: { email: "ivy@example.com", password: "printer123" } });
+  // Signed in, the request gets past the login check (this test server has no AI keys, so 503).
+  assert.equal((await b("/api/assistant/design", { method: "POST", body: {} })).status, 503);
+});
+
+test("the login page is served at /login", async () => {
+  const r = await fetch(base + "/login");
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /id="loginForm"/);
+});
+
+test("forgot password answers the same whether or not the email has an account", async () => {
+  const b = browser();
+  await b("/api/auth/signup", { method: "POST", body: { email: "jo@example.com", password: "printer123" } });
+  const known = await (await browser()("/api/auth/forgot", { method: "POST", body: { email: "jo@example.com" } })).json();
+  const unknown = await (await browser()("/api/auth/forgot", { method: "POST", body: { email: "nobody@example.com" } })).json();
+  assert.equal(known.message.replace("jo@example.com", "X"), unknown.message.replace("nobody@example.com", "X"));
+  assert.ok(auth.resets.includes("jo@example.com"));
+});
+
+test("a reset link signs you in and lets you set a new password", async () => {
+  await browser()("/api/auth/signup", { method: "POST", body: { email: "kai@example.com", password: "printer123" } });
+  const link = auth.emailLinkSession("kai@example.com");
+  const b = browser();
+  const s = await b("/api/auth/session", { method: "POST", body: { accessToken: link.accessToken, refreshToken: link.refreshToken, expiresIn: 3600 } });
+  assert.equal(s.status, 200);
+  assert.equal((await s.json()).user.email, "kai@example.com");
+  assert.equal((await b("/api/auth/password", { method: "POST", body: { password: "weak" } })).status, 400);
+  assert.equal((await b("/api/auth/password", { method: "POST", body: { password: "newprinter9" } })).status, 200);
+  assert.equal((await browser()("/api/auth/signin", { method: "POST", body: { email: "kai@example.com", password: "printer123" } })).status, 401);
+  assert.equal((await browser()("/api/auth/signin", { method: "POST", body: { email: "kai@example.com", password: "newprinter9" } })).status, 200);
+});
+
+test("fake or expired email-link tokens are refused", async () => {
+  const b = browser();
+  const r = await b("/api/auth/session", { method: "POST", body: { accessToken: "made-up-token-123", refreshToken: "also-made-up-456" } });
+  assert.equal(r.status, 401);
+  assert.equal((await b("/api/auth/me").then(x => x.json())).user, null);
+  assert.equal((await b("/api/auth/password", { method: "POST", body: { password: "newprinter9" } })).status, 401);
+});
+
+test("too many sign-in attempts are slowed down", async () => {
+  const { config } = await import("../server/config.js");
+  const saved = config.authMaxPer15Min;
+  config.authMaxPer15Min = 3;
+  const dir3 = await fs.mkdtemp(path.join(os.tmpdir(), "it3d-acct3-"));
+  const s = createApp({ store: createProjectStore(dir3), auth: fakeAuth() }).listen(0);
+  await new Promise(r => s.once("listening", r));
+  config.authMaxPer15Min = saved;
+  const url = `http://localhost:${s.address().port}/api/auth/signin`;
+  const codes = [];
+  for (let i = 0; i < 5; i++) codes.push((await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "x@example.com", password: "guess1234" }) })).status);
+  assert.deepEqual(codes, [401, 401, 401, 429, 429]);
+  s.close(); await fs.rm(dir3, { recursive: true, force: true });
 });

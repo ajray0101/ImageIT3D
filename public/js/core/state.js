@@ -13,7 +13,8 @@ export function defaultState() {
     color: 0, printer: "a1", material: "PLA", infill: 15,
     market: "etsy", costs: { filament: 22, laborMin: 10, laborRate: 18, packaging: 1.5 },
     notes: "", listing: { title: "", description: "", tags: "" },
-    projectId: null,
+    projectId: null,   // the saved project this work belongs to
+    owner: null,       // account id this browser state belongs to (accounts on)
     meshyTask: null,   // { id, kind, prompt } when the current model was generated with Meshy
     latestPreview: null, // { id, description, built } the newest four-view preview in the chat
     showColor: false   // show Meshy's full-color version instead of the filament color
@@ -27,6 +28,11 @@ function load() {
 
 export const state = load();
 state.spec = sanitizeSpec(state.spec);
+
+// Forget everything this browser remembered (used on sign out).
+export function clearSavedState() {
+  try { localStorage.removeItem(KEY); } catch { /* blocked */ }
+}
 
 export function saveState() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ }

@@ -6,7 +6,7 @@
 // `ctx` is the shared context below; see docs/ARCHITECTURE.md.
 import { $ } from "./core/utils.js";
 import { slugify, deepCopy } from "./core/utils.js";
-import { state, saveState, replaceState, defaultState } from "./core/state.js";
+import { state, saveState, replaceState, defaultState, clearSavedState } from "./core/state.js";
 import { sanitizeSpec } from "./core/spec.js";
 import { COLORS, PRINTERS, PRESETS } from "./config/catalog.js";
 import { buildModel } from "./geometry/build.js";
@@ -17,6 +17,7 @@ import { createViewer } from "./viewer/viewer.js";
 import { features } from "./services/api.js";
 import { blobStore } from "./services/storage.js";
 import { parseColorScene } from "./services/importer.js";
+import { loadAccount } from "./services/account.js";
 
 import * as tabs from "./ui/tabs.js";
 import * as stage from "./ui/stage.js";
@@ -29,6 +30,7 @@ import * as listing from "./ui/listing.js";
 import * as exportPanel from "./ui/export.js";
 import * as color from "./ui/color.js";
 import * as accountUi from "./ui/account.js";
+import * as library from "./ui/library.js";
 
 const PANELS = [stage, designChat, designShape, color, check, price, listing, exportPanel];
 
@@ -40,7 +42,8 @@ const ctx = {
   features: {},         // { meshy, assistant, projects } reported by the server
   viewer: null,
 
-  save: saveState,
+  // Every change goes through here: remembered in this browser, and autosaved to the account.
+  save() { saveState(); library.changed(ctx); },
   colorName: () => COLORS[state.color].name,
   dimsText: () => { const z = ctx.current.analysis.size; return `${z[0].toFixed(0)} × ${z[1].toFixed(0)} × ${z[2].toFixed(0)} mm`; },
   slug: () => slugify(state.spec.name),
@@ -56,7 +59,7 @@ const ctx = {
     ctx.viewer.setColorMode(imported && ctx.hasColor() && state.showColor);
     ctx.viewer.showMesh(mesh, animate);
     for (const p of PANELS) if (p.render) p.render(ctx);
-    saveState();
+    ctx.save();
   },
 
   setSpec(spec, { animate = false, resetListing = false } = {}) {
@@ -82,27 +85,62 @@ const ctx = {
   },
   renderChat: () => designChat.render(ctx),
 
-  loadProject(p) {
-    replaceState({ ...p.settings, spec: p.spec, listing: p.listing || defaultState().listing, projectId: p.id, chat: state.chat });
-    if (state.spec.template === "imported" && !ctx.imported) state.spec = sanitizeSpec({ ...deepCopy(PRESETS.vase), text: state.spec.text });
+  // Open a saved project. `mesh` and `color` are its detailed model files from this browser, if any.
+  async loadProject(p, { mesh = null, color = null } = {}) {
+    const s = p.settings || {};
+    replaceState({
+      ...s, owner: state.owner, spec: p.spec, listing: p.listing || defaultState().listing, projectId: p.id,
+      meshyTask: s.meshyTask || null, showColor: Boolean(s.showColor && color), latestPreview: null,
+      chat: [{ role: "assistant", content: `Opened "${p.name}". Tell me what you'd like to change.` }]
+    });
+    ctx.imported = null;
+    if (state.spec.template === "imported") {
+      if (mesh) { ctx.imported = mesh; await blobStore.set("import", mesh); }
+      else {
+        state.spec = sanitizeSpec({ ...deepCopy(PRESETS.vase), text: state.spec.text });
+        state.meshyTask = null;
+        state.chat.push({ role: "assistant", content: "This project's detailed 3D model is stored only in the browser where it was made, so a vase is standing in for it here. Describe it again to rebuild it on this computer." });
+      }
+    }
+    await ctx.setColorBuffer(ctx.imported && color ? color : null);
     ctx.viewer.setColor(COLORS[state.color].hex);
     ctx.viewer.setPrinter(PRINTERS[state.printer]);
-    listing.render(ctx);
-    ctx.refresh({ animate: true });
-  },
-
-  startOver() {
-    const keep = { printer: state.printer, material: state.material, costs: state.costs, market: state.market, color: state.color };
-    replaceState(keep);
     designChat.render(ctx); listing.render(ctx);
     ctx.selectTab("design");
     ctx.refresh({ animate: true });
+  },
+
+  // Clear this browser's copy of the current work (on sign out).
+  async forgetLocalWork() {
+    clearSavedState();
+    await blobStore.set("import", null);
+    await blobStore.set("color", null);
+  },
+
+  startOver() {
+    const keep = { printer: state.printer, material: state.material, costs: state.costs, market: state.market, color: state.color, owner: state.owner };
+    replaceState(keep);
+    ctx.imported = null;
+    designChat.render(ctx); listing.render(ctx);
+    ctx.selectTab("design");
+    ctx.refresh({ animate: true });
+    library.markClean(ctx);
     $("#prompt").focus();
   }
 };
 
 async function boot() {
-  ctx.features = await features();
+  // With accounts on, the app is only for signed-in users: everyone else goes to the login page.
+  const [acct, feats] = await Promise.all([loadAccount(), features()]);
+  if (acct.enabled && !acct.user) { location.replace("/login"); return; }
+  ctx.features = feats;
+  // This browser's saved work belongs to whoever used it last. Start fresh for someone new.
+  if (acct.enabled && state.owner !== acct.user.id) {
+    replaceState({ owner: acct.user.id });
+    await blobStore.set("import", null);
+    await blobStore.set("color", null);
+  }
+  const pristine = !state.projectId && state.chat.length <= 1 && JSON.stringify(state.spec) === JSON.stringify(sanitizeSpec(PRESETS.vase));
   try { await loadFont("assets/fonts/helvetiker_bold.typeface.json"); } catch { /* letters disabled */ }
   if (state.spec.template === "imported") {
     ctx.imported = await blobStore.get("import");
@@ -126,12 +164,14 @@ async function boot() {
   price.init(ctx);
   listing.init(ctx);
   exportPanel.init(ctx);
-  await accountUi.init(ctx); // after the library is set up, so it hears who is signed in
+  library.init(ctx);
+  accountUi.init(ctx);
 
   $("#aboutBtn").onclick = () => $("#about").showModal();
   $("#aboutClose").onclick = () => $("#about").close();
 
   ctx.refresh({ animate: true });
+  library.welcomeBack(ctx, pristine);
 }
 
 boot();

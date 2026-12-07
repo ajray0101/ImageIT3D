@@ -1,5 +1,6 @@
 // Project library client for the server's /api/projects routes (server/routes/projects.js).
-// A project stores the spec, settings and listing. Imported meshes are not saved yet.
+// A project stores the spec, settings and listing. Detailed 3D models stay in the browser
+// (see ui/library.js); autosave and the My projects list are built on these calls.
 import { api } from "./api.js";
 
 export const listProjects = () => api("/api/projects");
